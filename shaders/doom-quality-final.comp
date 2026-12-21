@@ -1,0 +1,395 @@
+#version 450
+#ifdef FG_FRAGMENT
+layout(location=0) out vec4 finalOutput;
+#else
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+#endif
+
+float _131;
+float _170;
+
+layout(binding = 0, std140) uniform freqHigh_computeUniforms_ubo
+{
+    vec4 positiontoviewtexture;
+    vec4 gamma;
+    vec4 upsampleparms;
+} freqHigh_computeUniforms;
+
+layout(binding = 1, std140) uniform freqLow_computeUniforms_ubo
+{
+    vec4 resolutionscale;
+    vec4 rendermode;
+    vec4 randomint;
+} freqLow_computeUniforms;
+
+layout(binding = 2) uniform sampler2D samp_viewcolormap;
+layout(binding = 3) uniform sampler2D samp_tex0;
+#ifndef FG_FRAGMENT
+layout(binding = 4, r11f_g11f_b10f) uniform writeonly image2D ib_computeupsampletex;
+#endif
+
+float w0(float a)
+{
+    return 0.16666667163372039794921875 * ((a * ((a * ((-a) + 3.0)) - 3.0)) + 1.0);
+}
+
+float w1(float a)
+{
+    return 0.16666667163372039794921875 * (((a * a) * ((3.0 * a) - 6.0)) + 4.0);
+}
+
+float g0(float a)
+{
+    float param = a;
+    float param_1 = a;
+    return w0(param) + w1(param_1);
+}
+
+float w2(float a)
+{
+    return 0.16666667163372039794921875 * ((a * ((a * (((-3.0) * a) + 3.0)) + 3.0)) + 1.0);
+}
+
+float w3(float a)
+{
+    return 0.16666667163372039794921875 * ((a * a) * a);
+}
+
+float g1(float a)
+{
+    float param = a;
+    float param_1 = a;
+    return w2(param) + w3(param_1);
+}
+
+float h0(float a)
+{
+    float param = a;
+    float param_1 = a;
+    float param_2 = a;
+    return (-1.0) + (w1(param) / (w0(param_1) + w1(param_2)));
+}
+
+float h1(float a)
+{
+    float param = a;
+    float param_1 = a;
+    float param_2 = a;
+    return 1.0 + (w3(param) / (w2(param_1) + w3(param_2)));
+}
+
+vec4 tex2Dlod(sampler2D image, vec4 texcoord)
+{
+    return textureLod(image, texcoord.xy, texcoord.w);
+}
+
+vec4 tex2DlodClamped(sampler2D image, vec4 texcoord, vec4 scalingInfos)
+{
+    vec2 pixelSize = scalingInfos.zw;
+    vec2 clampedTex = clamp(texcoord.xy, vec2(0.0), scalingInfos.xy - (pixelSize / vec2(2.0)));
+    vec4 param = vec4(clampedTex, texcoord.zw);
+    return tex2Dlod(image, param);
+}
+
+vec4 tex2DBicubicClamped(sampler2D image, inout vec2 uv, vec2 res, vec4 scalingInfos)
+{
+    uv = (uv * res) + vec2(0.5);
+    vec2 iuv = floor(uv);
+    vec2 fuv = fract(uv);
+    float param = fuv.x;
+    float g0x = g0(param);
+    float param_1 = fuv.x;
+    float g1x = g1(param_1);
+    float param_2 = fuv.x;
+    float h0x = h0(param_2);
+    float param_3 = fuv.x;
+    float h1x = h1(param_3);
+    float param_4 = fuv.y;
+    float h0y = h0(param_4);
+    float param_5 = fuv.y;
+    float h1y = h1(param_5);
+    vec2 p0 = (vec2(iuv.x + h0x, iuv.y + h0y) - vec2(0.5)) / res;
+    vec2 p1 = (vec2(iuv.x + h1x, iuv.y + h0y) - vec2(0.5)) / res;
+    vec2 p2 = (vec2(iuv.x + h0x, iuv.y + h1y) - vec2(0.5)) / res;
+    vec2 p3 = (vec2(iuv.x + h1x, iuv.y + h1y) - vec2(0.5)) / res;
+    vec4 param_6 = vec4(p0, 0.0, 0.0);
+    vec4 param_7 = scalingInfos;
+    vec4 t0 = tex2DlodClamped(image, param_6, param_7);
+    vec4 param_8 = vec4(p1, 0.0, 0.0);
+    vec4 param_9 = scalingInfos;
+    vec4 t1 = tex2DlodClamped(image, param_8, param_9);
+    vec4 param_10 = vec4(p2, 0.0, 0.0);
+    vec4 param_11 = scalingInfos;
+    vec4 t2 = tex2DlodClamped(image, param_10, param_11);
+    vec4 param_12 = vec4(p3, 0.0, 0.0);
+    vec4 param_13 = scalingInfos;
+    vec4 t3 = tex2DlodClamped(image, param_12, param_13);
+    float param_14 = fuv.y;
+    float param_15 = fuv.y;
+    return (((t0 * g0x) + (t1 * g1x)) * g0(param_14)) + (((t2 * g0x) + (t3 * g1x)) * g1(param_15));
+}
+
+vec3 saturate(vec3 v)
+{
+    return clamp(v, vec3(0.0), vec3(1.0));
+}
+
+float SRGBlinear(float value)
+{
+    if (value <= 0.040449999272823333740234375)
+    {
+        return value / 12.9200000762939453125;
+    }
+    else
+    {
+        return pow((value / 1.05499994754791259765625) + 0.0521326996386051177978515625, 2.400000095367431640625);
+    }
+}
+
+vec3 SRGBlinear(vec3 sRGB)
+{
+    float param = sRGB.x;
+    vec3 outLinear;
+    outLinear.x = SRGBlinear(param);
+    float param_1 = sRGB.y;
+    outLinear.y = SRGBlinear(param_1);
+    float param_2 = sRGB.z;
+    outLinear.z = SRGBlinear(param_2);
+    return outLinear;
+}
+
+float GetLuma(vec3 c)
+{
+    return dot(c, vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
+}
+
+float linearSRGB(float value)
+{
+    if (value > 0.003130800090730190277099609375)
+    {
+        return (pow(value, 0.4166666567325592041015625) * 1.05499994754791259765625) - 0.054999999701976776123046875;
+    }
+    else
+    {
+        return value * 12.9200000762939453125;
+    }
+}
+
+vec3 linearSRGB(vec3 inLinear)
+{
+    float param = inLinear.x;
+    vec3 sRGB;
+    sRGB.x = linearSRGB(param);
+    float param_1 = inLinear.y;
+    sRGB.y = linearSRGB(param_1);
+    float param_2 = inLinear.z;
+    sRGB.z = linearSRGB(param_2);
+    return sRGB;
+}
+
+float saturate(float v)
+{
+    return clamp(v, 0.0, 1.0);
+}
+
+vec3 MatrixMul(mat3 m, vec3 v)
+{
+    return m * v;
+}
+
+#ifdef FG_DISPLAY_INPUTS
+layout(set = 1, binding = 0, rgba8) uniform writeonly image2D fgHudless;
+layout(set = 1, binding = 1, rgba8) uniform writeonly image2D fgUiOverlay;
+#endif
+
+vec3 applyDisplayEffects(vec3 linearColor, vec2 texcoord)
+{
+    vec3 param_13 = linearColor;
+    vec3 _691 = linearSRGB(param_13);
+    vec4 outputColor;
+    outputColor = vec4(_691.x, _691.y, _691.z, outputColor.w);
+    if (freqHigh_computeUniforms.gamma.x != 1.0)
+    {
+        vec3 _704 = pow(outputColor.xyz, freqHigh_computeUniforms.gamma.xxx);
+        outputColor = vec4(_704.x, _704.y, _704.z, outputColor.w);
+    }
+    if (freqHigh_computeUniforms.upsampleparms.w > 0.0)
+    {
+        vec2 grain_tc = texcoord + (vec2(ivec2(freqLow_computeUniforms.randomint.xy) & ivec2(1023)) / vec2(1023.0));
+        float grain = (fract(sin(grain_tc.x + (grain_tc.y * 521.0)) * 493013.0) * 2.0) - 1.0;
+        vec3 param_14 = outputColor.xyz;
+        float param_15 = 1.0 - GetLuma(param_14);
+        vec3 param_16 = outputColor.xyz + ((vec3(grain) * saturate(param_15)) * freqHigh_computeUniforms.upsampleparms.w);
+        vec3 _758 = saturate(param_16);
+        outputColor = vec4(_758.x, _758.y, _758.z, outputColor.w);
+    }
+    mat3 RGBtoOpponentMat = mat3(vec3(0.2813999950885772705078125, -0.097099997103214263916015625, -0.093000002205371856689453125), vec3(0.6937999725341796875, 0.14579999446868896484375, -0.25290000438690185546875), vec3(0.063799999654293060302734375, -0.02500000037252902984619140625, 0.4665000140666961669921875));
+    mat3 OpponentToRGBMat = mat3(vec3(1.1677000522613525390625, 0.901400029659271240234375, 0.7214000225067138671875), vec3(-6.431499958038330078125, 2.5969998836517333984375, 0.1256999969482421875), vec3(-0.5044000148773193359375, 0.01590000092983245849609375, 2.051700115203857421875));
+    if (freqHigh_computeUniforms.upsampleparms.x == 1.0)
+    {
+        vec3 blindVisionR = vec3(0.20000000298023223876953125, 0.9900000095367431640625, -0.189999997615814208984375);
+        vec3 blindVisionG = vec3(0.1599999964237213134765625, 0.790000021457672119140625, 0.039999999105930328369140625);
+        vec3 blindVisionB = vec3(0.00999999977648258209228515625, -0.00999999977648258209228515625, 1.0);
+        mat3 param_17 = RGBtoOpponentMat;
+        vec3 param_18 = outputColor.xyz;
+        vec3 opponentColor = MatrixMul(param_17, param_18);
+        opponentColor.x -= (opponentColor.y * 1.5);
+        mat3 param_19 = OpponentToRGBMat;
+        vec3 param_20 = opponentColor;
+        vec3 _827 = MatrixMul(param_19, param_20);
+        outputColor = vec4(_827.x, _827.y, _827.z, outputColor.w);
+        vec3 _842 = vec3(dot(outputColor.xyz, blindVisionR), dot(outputColor.xyz, blindVisionG), dot(outputColor.xyz, blindVisionB));
+        outputColor = vec4(_842.x, _842.y, _842.z, outputColor.w);
+    }
+    else
+    {
+        if (freqHigh_computeUniforms.upsampleparms.x == 2.0)
+        {
+            vec3 blindVisionR_1 = vec3(0.430000007152557373046875, 0.7200000286102294921875, -0.1500000059604644775390625);
+            vec3 blindVisionG_1 = vec3(0.3400000035762786865234375, 0.569999992847442626953125, 0.0900000035762786865234375);
+            vec3 blindVisionB_1 = vec3(-0.0199999995529651641845703125, 0.02999999932944774627685546875, 1.0);
+            mat3 param_21 = RGBtoOpponentMat;
+            vec3 param_22 = outputColor.xyz;
+            vec3 opponentColor_1 = MatrixMul(param_21, param_22);
+            opponentColor_1.x -= (opponentColor_1.y * 1.5);
+            mat3 param_23 = OpponentToRGBMat;
+            vec3 param_24 = opponentColor_1;
+            vec3 _883 = MatrixMul(param_23, param_24);
+            outputColor = vec4(_883.x, _883.y, _883.z, outputColor.w);
+            vec3 _898 = vec3(dot(outputColor.xyz, blindVisionR_1), dot(outputColor.xyz, blindVisionG_1), dot(outputColor.xyz, blindVisionB_1));
+            outputColor = vec4(_898.x, _898.y, _898.z, outputColor.w);
+        }
+        else
+        {
+            if (freqHigh_computeUniforms.upsampleparms.x == 3.0)
+            {
+                vec3 blindVisionR_2 = vec3(0.9700000286102294921875, 0.10999999940395355224609375, -0.07999999821186065673828125);
+                vec3 blindVisionG_2 = vec3(0.0199999995529651641845703125, 0.819999992847442626953125, 0.1599999964237213134765625);
+                vec3 blindVisionB_2 = vec3(-0.0599999986588954925537109375, 0.87999999523162841796875, 0.180000007152557373046875);
+                mat3 param_25 = RGBtoOpponentMat;
+                vec3 param_26 = outputColor.xyz;
+                vec3 opponentColor_2 = MatrixMul(param_25, param_26);
+                opponentColor_2.x -= (((3.0 * opponentColor_2.z) - opponentColor_2.y) * 0.25);
+                mat3 param_27 = OpponentToRGBMat;
+                vec3 param_28 = opponentColor_2;
+                vec3 _944 = MatrixMul(param_27, param_28);
+                outputColor = vec4(_944.x, _944.y, _944.z, outputColor.w);
+                vec3 _959 = vec3(dot(outputColor.xyz, blindVisionR_2), dot(outputColor.xyz, blindVisionG_2), dot(outputColor.xyz, blindVisionB_2));
+                outputColor = vec4(_959.x, _959.y, _959.z, outputColor.w);
+            }
+        }
+    }
+    return outputColor.xyz;
+}
+
+void main()
+{
+#ifdef FG_FRAGMENT
+    ivec3 pixelLocation = ivec3(gl_FragCoord.xy, 0);
+#else
+    ivec3 pixelLocation = ivec3(gl_GlobalInvocationID);
+    if (any(greaterThanEqual(pixelLocation.xy, imageSize(ib_computeupsampletex)))) return;
+#endif
+    vec2 texcoord = (vec2(pixelLocation.xy) + vec2(0.5)) * freqHigh_computeUniforms.positiontoviewtexture.zw;
+    vec4 scalingInfos = vec4(freqLow_computeUniforms.resolutionscale.xy, vec2(vec2(1.0) / freqHigh_computeUniforms.positiontoviewtexture.xy));
+    vec3 linearColor;
+    if (freqLow_computeUniforms.rendermode.x < 3.0)
+    {
+        vec2 sceneUV = (vec2(pixelLocation.xy) + vec2(0.5)) / vec2(textureSize(samp_viewcolormap, 0));
+        linearColor = SRGBlinear(saturate(textureLod(samp_viewcolormap, sceneUV, 0.0).xyz));
+
+        if (freqLow_computeUniforms.rendermode.x == 2.0)
+        {
+            bool _581 = texcoord.y < (0.0500000007450580596923828125 * freqLow_computeUniforms.resolutionscale.y);
+            bool _592;
+            if (!_581)
+            {
+                _592 = texcoord.y > (0.949999988079071044921875 * freqLow_computeUniforms.resolutionscale.y);
+            }
+            else
+            {
+                _592 = _581;
+            }
+            float _574;
+            if (_592)
+            {
+                _574 = 0.0;
+            }
+            else
+            {
+                _574 = 1.0;
+            }
+            linearColor *= _574;
+        }
+    }
+    else
+    {
+        vec2 classic_scale = vec2(320.0, 240.0);
+        vec4 param_7 = vec4(floor((texcoord * classic_scale) + vec2(0.5)) / classic_scale, 0.0, 0.0);
+        vec4 param_8 = scalingInfos;
+        vec3 param_9 = tex2DlodClamped(samp_viewcolormap, param_7, param_8).xyz;
+        linearColor = SRGBlinear(param_9);
+        linearColor = floor(linearColor * 512.0) / vec3(512.0);
+    }
+    vec4 param_10 = vec4(texcoord / freqLow_computeUniforms.resolutionscale.xy, 0.0, 0.0);
+    vec4 guiColor = tex2Dlod(samp_tex0, param_10);
+    vec3 param_11 = guiColor.xyz;
+    vec3 _643 = SRGBlinear(param_11);
+    guiColor = vec4(_643.x, _643.y, _643.z, guiColor.w);
+    float _647;
+    if (freqLow_computeUniforms.rendermode.x == 0.0)
+    {
+        _647 = 1.0;
+    }
+    else
+    {
+        _647 = 0.89999997615814208984375;
+    }
+    float guiSaturation = _647;
+    float _657;
+    if (freqLow_computeUniforms.rendermode.x == 0.0)
+    {
+        _657 = 1.0;
+    }
+    else
+    {
+        _657 = 0.89999997615814208984375;
+    }
+    float guiBlendScale = _657;
+    vec3 param_12 = guiColor.xyz;
+    vec3 _676 = mix(vec3(GetLuma(param_12)), guiColor.xyz, vec3(guiSaturation)) * guiBlendScale;
+    guiColor = vec4(_676.x, _676.y, _676.z, guiColor.w);
+    vec3 finalColor = (linearColor * (1.0 - guiColor.w)) + guiColor.xyz;
+    vec3 displayColor = applyDisplayEffects(finalColor, texcoord);
+#ifdef FG_FRAGMENT
+    finalOutput=vec4(displayColor,1.0);
+#else
+    imageStore(ib_computeupsampletex, pixelLocation.xy, vec4(displayColor, 1.0));
+#endif
+
+#ifdef FG_DISPLAY_INPUTS
+    if (all(lessThan(pixelLocation.xy, imageSize(fgHudless))))
+    {
+        bool hasUI = guiColor.a > 0.0 || any(greaterThan(guiColor.rgb, vec3(0.0)));
+        vec3 hudless = clamp(hasUI ? applyDisplayEffects(linearColor, texcoord) : displayColor, 0.0, 1.0);
+        float opacity = 0.0;
+        if (hasUI)
+        {
+            // DOOM also draws additive HUD pixels with zero alpha. Find the
+            // smallest display-space alpha that can express their contribution
+            // as a bounded, premultiplied color with the same final RGB.
+            vec3 change = clamp(displayColor, 0.0, 1.0) - hudless;
+            vec3 needed = max(change / max(vec3(1.0) - hudless, vec3(1e-6)),
+                -change / max(hudless, vec3(1e-6)));
+            opacity = max(guiColor.a, max(max(needed.r, needed.g), max(needed.b, 1.0 / 255.0)));
+            opacity = ceil(min(opacity, 1.0) * 255.0) / 255.0;
+        }
+        imageStore(fgHudless, pixelLocation.xy, vec4(hudless, 1.0));
+        // Give Frame Generation the overlay's actual color, including opaque
+        // black, so it can detect a fullscreen UI without recovering it from
+        // a scene that remains rendered behind the overlay.
+        vec3 uiColor = clamp(clamp(displayColor, 0.0, 1.0) - (1.0 - opacity) * hudless, 0.0, opacity);
+        imageStore(fgUiOverlay, pixelLocation.xy, vec4(uiColor, opacity));
+    }
+#endif
+}

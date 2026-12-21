@@ -1,0 +1,47 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std140) uniform Frame {
+    vec4 texelSize;
+    vec4 previousW;
+    vec4 previousX;
+    vec4 previousY;
+    vec4 pixelToViewport;
+} frame;
+
+layout(set = 0, binding = 1, std140) uniform Camera {
+    vec4 projectionDepth;
+    vec4 topLeft;
+    vec4 topRight;
+    vec4 scale;
+    vec4 bottomLeft;
+    vec4 bottomRight;
+    vec4 origin;
+} camera;
+
+layout(set = 0, binding = 2) uniform sampler2D sceneDepth;
+layout(set = 0, binding = 3) uniform sampler2D objectMotion;
+layout(set = 0, binding = 4, rg16f) uniform writeonly image2D denseMotion;
+
+#ifndef SR_ONLY
+// Snapshot depth when generating motion. The game's depth image can be
+// reused before the corresponding color reaches the async compositor.
+layout(set=0,binding=5,r32f) uniform writeonly image2D frameDepth;
+#endif
+#define DENSE_MOTION 1
+#include "view-grid.glsl"
+void main()
+{
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 extent = imageSize(denseMotion);
+    if (any(greaterThanEqual(pixel, extent)))
+        return;
+
+    float depth=texelFetch(sceneDepth,pixel,0).r;
+#ifndef SR_ONLY
+    imageStore(frameDepth,pixel,vec4(depth));
+#endif
+    vec2 motion = sceneMotion(pixel, sceneZ(depth, camera.projectionDepth));
+    imageStore(denseMotion, pixel, vec4(clamp(-motion, -1.0, 1.0), 0.0, 0.0));
+}

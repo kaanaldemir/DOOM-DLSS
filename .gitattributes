@@ -1,0 +1,4 @@
+* text=auto eol=lf
+packaging/settings.ini text eol=crlf
+packaging/unlocker/LICENSE.txt -text
+packaging/unlocker/README.txt text eol=crlf

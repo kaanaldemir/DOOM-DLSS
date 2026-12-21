@@ -1,0 +1,60 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x=16,local_size_y=16) in;
+layout(binding=0,std140) uniform Frame {
+    vec4 pixelToViewport;
+    vec4 previousW;
+    vec4 previousX;
+    vec4 previousY;
+    vec4 blur;
+} frame;
+layout(binding=1,std140) uniform Camera {
+    vec4 scale;
+    vec4 projectionDepth;
+    vec4 topLeft;
+    vec4 topRight;
+    vec4 bottomLeft;
+    vec4 bottomRight;
+    vec4 origin;
+} camera;
+layout(binding=2) uniform sampler2D sceneDepth;
+layout(binding=3) uniform sampler2D objectMotion;
+layout(binding=4,rg16f) uniform writeonly image2D tiles;
+#include "view-grid.glsl"
+shared vec2 candidates[256];
+vec2 longer(vec2 a, vec2 b) { return dot(a,a) > dot(b,b) ? a : b; }
+
+void main()
+{
+    // A workgroup covers one texel of the actual tile image, including any
+    // remainder when the output dimensions are not divisible by 64.
+    ivec2 grid = imageSize(tiles);
+    if (any(greaterThanEqual(ivec2(gl_WorkGroupID.xy), grid))) return;
+    ivec2 valid = renderSize(textureSize(sceneDepth, 0), camera.scale.xy);
+    vec2 lattice = vec2(grid) * 32.0;
+    vec2 origin = vec2(gl_GlobalInvocationID.xy * 2u) + 0.5;
+    vec2 best = vec2(0);
+    for (int i=0; i<4; ++i) {
+        ivec2 p = renderPixel((origin + vec2(i & 1, i >> 1)) / lattice, valid);
+        float z = sceneZ(texelFetch(sceneDepth, p, 0).x, camera.projectionDepth);
+        best = longer(best, displayVelocity(p, z));
+    }
+    uint lane = gl_LocalInvocationIndex;
+    candidates[lane] = best;
+    barrier();
+    // Fuse two adjacent levels. Keep the original comparison tree, including
+    // right-hand tie breaks for equal speeds with different directions.
+    for (uint n=64u; n>1u; n>>=2u) {
+        if (lane<n) {
+            vec2 a=longer(candidates[lane],candidates[lane+2u*n]);
+            vec2 b=longer(candidates[lane+n],candidates[lane+3u*n]);
+            candidates[lane]=longer(a,b);
+        }
+        barrier();
+    }
+    if (lane == 0u) {
+        vec2 a=longer(candidates[0],candidates[2]);
+        vec2 b=longer(candidates[1],candidates[3]);
+        imageStore(tiles, ivec2(gl_WorkGroupID.xy), vec4(longer(a,b),0,0));
+    }
+}

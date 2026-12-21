@@ -1,0 +1,4 @@
+LIBRARY XINPUT1_4
+EXPORTS
+    ForwardGetState @2 NONAME
+    ForwardSetState @3 NONAME

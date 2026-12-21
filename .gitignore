@@ -1,0 +1,13 @@
+/out/
+/runtime/
+/work/
+*.spv
+*.dll
+*.exe
+*.o
+*.obj
+*.log
+*.zip
+*.pdb
+.vs/
+.vscode/
