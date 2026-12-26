@@ -860,8 +860,7 @@ void CreateNativeDlaaOnResolve(VkCommandBuffer command, VkExtent2D input, VkExte
     SetNgxParameter(resolveParameters, NVSDK_NGX_Parameter_VisibilityNodeMask, 1u);
     SetNgxParameter(resolveParameters, NVSDK_NGX_Parameter_DLSS_Enable_Output_Subrects, 0);
     SetNgxParameter(resolveParameters, NVSDK_NGX_Parameter_DLSS_Feature_Create_Flags,
-        int(NVSDK_NGX_DLSS_Feature_Flags_IsHDR | NVSDK_NGX_DLSS_Feature_Flags_MVLowRes |
-            NVSDK_NGX_DLSS_Feature_Flags_AutoExposure));
+        int(NVSDK_NGX_DLSS_Feature_Flags_IsHDR | NVSDK_NGX_DLSS_Feature_Flags_MVLowRes));
     const auto status = create(ngxDevice, command, NVSDK_NGX_Feature_SuperSampling, resolveParameters, &nativeDlaa);
     if (NVSDK_NGX_SUCCEED(status) && nativeDlaa)
     {

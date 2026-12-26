@@ -4,6 +4,10 @@ Adds DLAA, DLSS Super Resolution, Frame Generation and NVIDIA Reflex to DOOM (20
 
 **First launch** uses native-resolution DLAA with preset J. Frame Generation is off. The Reflex target is 360 FPS including generated frames. DOOM still limits rendering to 200 FPS, so the default configuration stays at or below 200 FPS.
 
+## v1.1
+
+The mod now requests DLSS automatic exposure off to preserve bloom around bright lights on presets such as J. Preset L handles exposure automatically and may show Autoexposure ON in the NVIDIA overlay.
+
 ## Installation
 
 Use Windows x64 with an NVIDIA RTX GPU and the Vulkan version of DOOM. The mod checks the executable's PE timestamp against the tested build (`0x65fc5875`). Testing covered an RTX 5080.
